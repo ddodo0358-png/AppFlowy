@@ -1,0 +1,47 @@
+# FOR REPO: AppFlowy-IO/AppFlowy  (fork into the account before landing)
+# TAG:      0.15.3
+# PROVES:   flutter build web + cargo check on the Rust core
+name: audit-build-appflowy
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "git ref to build (tag)"
+        default: "0.15.3"
+        required: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: versions
+        run: flutter --version
+      - name: pub get
+        working-directory: frontend
+        run: flutter pub get
+      - name: build web
+        working-directory: frontend
+        run: flutter build web --release
+      - name: artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: appflowy-web-${{ inputs.ref }}
+          path: frontend/build/web
+          retention-days: 7
+  rust-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo check (core crates)
+        run: |
+          cd frontend/rust-lib && cargo check --workspace 2>&1 | tail -30

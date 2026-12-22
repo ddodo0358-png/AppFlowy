@@ -70,11 +70,16 @@ jobs:
           cd /tmp/appflowy/frontend/appflowy_flutter
           flutter pub run easy_localization:generate -S assets/translations -f keys -O lib/generated -o locale_keys.g.dart
           ls -la lib/generated/locale_keys.g.dart
-          # the translations live in a submodule; without it the generated keys file is near-empty and
-          # the build fails hundreds of lines later with "Member not found". Fail here instead.
-          grep -q 'newPasswordCannotBeEmpty' lib/generated/locale_keys.g.dart || {
-            echo "locale_keys.g.dart does not contain the keys the build needs - the translations submodule is missing"; exit 1; }
-          dart run build_runner build --delete-conflicting-outputs
+          # the translations live in a submodule; without it the file is near-empty. Assert on size
+          # and on the number of generated constants rather than on one key name, because the exact
+          # member naming is easy_localization's business, not ours.
+          python3 - <<'PY2'
+import re,sys
+src=open('lib/generated/locale_keys.g.dart').read()
+keys=len(re.findall(r'static const', src))
+print("generated constants:", keys, "bytes:", len(src))
+sys.exit(0 if keys > 1000 else 1)
+PY2
 
       - name: Build the Linux desktop app
         run: |

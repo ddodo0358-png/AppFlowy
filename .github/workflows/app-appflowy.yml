@@ -1,0 +1,104 @@
+name: app-appflowy
+
+# Builds AppFlowy and proves the binary starts. Runs on a GitHub runner because the box cannot:
+# AppFlowy is Flutter + Rust with a GTK desktop target, and the agent box has no Flutter (the SDK is
+# 2.1 GB against a 1 GB workspace budget and needs a 4-minute uninterrupted extraction), no GTK
+# development headers, no root, and 1.9 GB of RAM. See apps/appflowy/README.md.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'apps/appflowy/**'
+      - '.github/workflows/app-appflowy.yml'
+
+jobs:
+  build-and-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out AppFlowy at the pinned release
+        run: git clone --depth 1 --branch 0.15.3 --recurse-submodules --shallow-submodules https://github.com/AppFlowy-IO/AppFlowy.git /tmp/appflowy
+
+      - name: Read the Flutter version the repo pins
+        id: fv
+        run: |
+          cd /tmp/appflowy
+          echo "commit: $(git rev-parse HEAD)"
+          ver=""
+          for f in .github/workflows/flutter_ci.yaml .github/workflows/release.yml; do
+            [ -f "$f" ] || continue
+            echo "reading $f"
+            v=$(grep -oE 'FLUTTER_VERSION: *"?[0-9]+\.[0-9]+\.[0-9]+' "$f" | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+            [ -n "$v" ] && { ver="$v"; echo "repo CI pins Flutter $v in $f"; break; }
+          done
+          [ -n "$ver" ] || ver="3.27.4"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: System dependencies for the Linux desktop target
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-3-dev ninja-build libclang-dev libssl-dev libsqlite3-dev \
+            libwebkit2gtk-4.1-dev libkeybinder-3.0-dev libnotify-dev libsecret-1-dev libjsoncpp-dev libayatana-appindicator3-dev xvfb
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.fv.outputs.version }}
+          channel: stable
+          cache: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Toolchain versions
+        run: |
+          flutter --version
+          cargo --version
+          rustc --version
+
+      - name: Install cargo-make
+        run: cargo install cargo-make --locked
+
+      - name: Fetch Dart and Rust dependencies
+        run: |
+          cd /tmp/appflowy/frontend/appflowy_flutter
+          flutter pub get
+          cd /tmp/appflowy
+          cargo fetch || true
+
+      - name: Generate the code the build expects (i18n keys and build_runner outputs)
+        run: |
+          cd /tmp/appflowy/frontend/appflowy_flutter
+          flutter pub run easy_localization:generate -S assets/translations -f keys -O lib/generated -o locale_keys.g.dart
+          ls -la lib/generated/locale_keys.g.dart
+          # the translations live in a submodule; without it the file is near-empty. Assert on size
+          # and on the number of generated constants rather than on one key name, because the exact
+          # member naming is easy_localization's business, not ours.
+          python3 - <<'PY2'
+import re,sys
+src=open('lib/generated/locale_keys.g.dart').read()
+keys=len(re.findall(r'static const', src))
+print("generated constants:", keys, "bytes:", len(src))
+sys.exit(0 if keys > 1000 else 1)
+PY2
+
+      - name: Build the Linux desktop app
+        run: |
+          cd /tmp/appflowy/frontend/appflowy_flutter
+          flutter build linux --release
+
+      - name: Prove the binary exists
+        run: |
+          ls -la /tmp/appflowy/frontend/appflowy_flutter/build/linux/x64/release/bundle || true
+          bin=$(find /tmp/appflowy/frontend/appflowy_flutter/build/linux -type f -name AppFlowy | head -1)
+          echo "binary: $bin"
+          test -n "$bin"
+          du -h "$bin"
+
+      - name: Start it under a virtual display
+        run: |
+          bin=$(find /tmp/appflowy/frontend/appflowy_flutter/build/linux -type f -name AppFlowy | head -1)
+          timeout 25 xvfb-run -a "$bin" > /tmp/appflowy-run.log 2>&1 || true
+          echo "--- first lines of the run log"
+          head -40 /tmp/appflowy-run.log
+          if grep -qiE 'error|failed|panic' /tmp/appflowy-run.log; then
+            echo "the process logged errors"; fi

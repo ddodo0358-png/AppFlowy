@@ -72,7 +72,7 @@ jobs:
           ls -la lib/generated/locale_keys.g.dart
           # the translations live in a submodule; without it the generated keys file is near-empty and
           # the build fails hundreds of lines later with "Member not found". Fail here instead.
-          grep -q 'signIn_newPasswordCannotBe' lib/generated/locale_keys.g.dart || {
+          grep -q 'newPasswordCannotBeEmpty' lib/generated/locale_keys.g.dart || {
             echo "locale_keys.g.dart does not contain the keys the build needs - the translations submodule is missing"; exit 1; }
           dart run build_runner build --delete-conflicting-outputs
 

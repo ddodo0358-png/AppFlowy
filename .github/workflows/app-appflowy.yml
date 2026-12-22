@@ -74,11 +74,11 @@ jobs:
           # and on the number of generated constants rather than on one key name, because the exact
           # member naming is easy_localization's business, not ours.
           python3 - <<'PY2'
-import re,sys
-src=open('lib/generated/locale_keys.g.dart').read()
-keys=len(re.findall(r'static const', src))
-print("generated constants:", keys, "bytes:", len(src))
-sys.exit(0 if keys > 1000 else 1)
+          import re,sys
+          src=open('lib/generated/locale_keys.g.dart').read()
+          keys=len(re.findall(r'static const', src))
+          print("generated constants:", keys, "bytes:", len(src))
+          sys.exit(0 if keys > 1000 else 1)
 PY2
 
       - name: Build the Linux desktop app

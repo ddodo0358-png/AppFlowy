@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libgtk-3-dev ninja-build libclang-dev libssl-dev libsqlite3-dev \
-            libwebkit2gtk-4.1-dev libkeybinder-3.0-dev xvfb
+            libwebkit2gtk-4.1-dev libkeybinder-3.0-dev libnotify-dev libsecret-1-dev libjsoncpp-dev libayatana-appindicator3-dev xvfb
 
       - uses: subosito/flutter-action@v2
         with:
